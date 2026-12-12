@@ -3,13 +3,10 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "start": "node server.js"
+    "start": "npx playwright install chromium && node server.js"
   },
   "dependencies": {
     "express": "^5.1.0",
     "playwright": "^1.56.0"
-  },
-  "engines": {
-    "node": ">=20"
   }
 }
