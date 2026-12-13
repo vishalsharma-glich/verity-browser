@@ -1,133 +1,197 @@
 import express from "express";
+import { chromium } from "playwright";
+import dns from "node:dns/promises";
+import net from "node:net";
+import ipaddr from "ipaddr.js";
 
 const app = express();
-app.use(express.json({ limit: "20kb" }));
+app.use(express.json({ limit: "10kb" }));
 
 const PORT = process.env.PORT || 3000;
 const SECRET = process.env.BROWSER_SERVER_SECRET;
-const TAVILY_KEY = process.env.TAVILY_API_KEY;
+
+let activeRequests = 0;
+const MAX_CONCURRENT_REQUESTS = 2;
+
+function isPublicIP(address) {
+  try {
+    return ipaddr.parse(address).range() === "unicast";
+  } catch {
+    return false;
+  }
+}
+
+async function validateURL(value) {
+  let url;
+
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error("Invalid website URL.");
+  }
+
+  if (!["http:", "https:"].includes(url.protocol)) {
+    throw new Error("Only HTTP and HTTPS websites are allowed.");
+  }
+
+  if (url.username || url.password) {
+    throw new Error("Website credentials are not allowed.");
+  }
+
+  if (url.port && !["80", "443"].includes(url.port)) {
+    throw new Error("This website port is not allowed.");
+  }
+
+  const hostname = url.hostname.toLowerCase();
+
+  if (
+    hostname === "localhost" ||
+    hostname.endsWith(".localhost") ||
+    hostname.endsWith(".local") ||
+    hostname.endsWith(".internal") ||
+    hostname === "metadata.google.internal"
+  ) {
+    throw new Error("This website address is not allowed.");
+  }
+
+  if (net.isIP(hostname)) {
+    if (!isPublicIP(hostname)) {
+      throw new Error("Private network addresses are blocked.");
+    }
+  } else {
+    let addresses;
+
+    try {
+      addresses = await dns.lookup(hostname, { all: true });
+    } catch {
+      throw new Error("Could not resolve website address.");
+    }
+
+    if (
+      !addresses.length ||
+      addresses.some(entry => !isPublicIP(entry.address))
+    ) {
+      throw new Error("This website address is not allowed.");
+    }
+  }
+
+  return url.href;
+}
 
 app.get("/", (req, res) => {
   res.json({
     status: "online",
-    search: "ready"
+    browser: "Chromium",
+    searchProvider: "none"
   });
 });
 
 app.post("/browse", async (req, res) => {
-  // Check server configuration.
-  if (!SECRET || !TAVILY_KEY) {
+  if (!SECRET) {
     return res.status(500).json({
-      error: "Server not configured"
+      error: "Browser server secret is missing."
     });
   }
 
-  // Authenticate the Netlify proxy.
   if (req.headers["x-verity-secret"] !== SECRET) {
     return res.status(401).json({
-      error: "Unauthorized"
+      error: "Unauthorized."
     });
   }
 
-  // Validate the search query.
-  const query = String(req.body?.query || "").trim();
+  if (activeRequests >= MAX_CONCURRENT_REQUESTS) {
+    return res.status(429).json({
+      error: "Browser is busy. Please try again shortly."
+    });
+  }
 
-  if (!query || query.length > 300) {
+  const input = String(req.body?.url || "").trim();
+
+  if (!input || input.length > 1000) {
     return res.status(400).json({
-      error: "Invalid query"
+      error: "Enter a valid website URL."
     });
   }
+
+  activeRequests++;
+
+  let browser;
+  let context;
 
   try {
-    // Search Tavily directly. No Chromium startup or page loading.
-    const searchResponse = await fetch(
-      "https://api.tavily.com/search",
-      {
-        method: "POST",
-        headers: {
-          "Authorization": `Bearer ${TAVILY_KEY}`,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          query,
-          search_depth: "basic",
-          topic: "general",
-          max_results: 3,
-          include_answer: false
-        }),
-        signal: AbortSignal.timeout(8000)
+    const safeURL = await validateURL(input);
+
+    browser = await chromium.launch({
+      headless: true,
+      args: ["--no-sandbox", "--disable-dev-shm-usage"]
+    });
+
+    context = await browser.newContext({
+      javaScriptEnabled: true,
+      acceptDownloads: false,
+      serviceWorkers: "block",
+      userAgent: "Mozilla/5.0 (compatible; VerityBrowser/1.0)"
+    });
+
+    // Validate every browser request, including redirects and resources.
+    await context.route("**/*", async route => {
+      try {
+        const requestURL = await validateURL(route.request().url());
+        await route.continue({ url: requestURL });
+      } catch {
+        await route.abort();
       }
-    );
+    });
 
-    if (!searchResponse.ok) {
-      console.error(
-        "[VerityBrowser] Tavily returned:",
-        searchResponse.status
-      );
+    const page = await context.newPage();
 
-      return res.status(502).json({
-        error: "Tavily search failed"
-      });
-    }
+    page.setDefaultNavigationTimeout(12000);
+    page.setDefaultTimeout(5000);
 
-    const searchData = await searchResponse.json();
+    await page.goto(safeURL, {
+      waitUntil: "domcontentloaded",
+      timeout: 12000
+    });
 
-    // Format results for the existing Roblox browser GUI.
-    const results = (searchData.results || [])
-      .slice(0, 3)
-      .map(item => {
-        let safeUrl = "";
+    const title = (await page.title()).slice(0, 200);
 
-        try {
-          const parsedUrl = new URL(String(item.url || ""));
+    const content = await page.locator("body").innerText({
+      timeout: 5000
+    });
 
-          if (
-            parsedUrl.protocol === "https:" ||
-            parsedUrl.protocol === "http:"
-          ) {
-            safeUrl = parsedUrl.href.slice(0, 1000);
-          }
-        } catch {
-          // Ignore invalid URLs.
-        }
+    const result = {
+      title: title || "Untitled page",
+      url: page.url().slice(0, 1000),
+      content: String(content || "No readable page text found.")
+        .slice(0, 12000)
+    };
 
-        return {
-          title: String(item.title || "Untitled page").slice(0, 200),
-          url: safeUrl,
-          content: String(item.content || "").slice(0, 1800)
-        };
-      })
-      .filter(item => item.url);
+    console.log("[VerityBrowser] Loaded:", result.url);
 
-    console.log(
-      "[VerityBrowser] Search completed:",
-      query,
-      "| Results:",
-      results.length
-    );
-
-    return res.json({ results });
+    return res.json({
+      results: [result]
+    });
 
   } catch (error) {
-    console.error(
-      "[VerityBrowser] Request failed:",
-      error.message
-    );
-
-    if (error.name === "TimeoutError") {
-      return res.status(504).json({
-        error: "Search timed out. Please try again."
-      });
-    }
+    console.error("[VerityBrowser] Error:", error.message);
 
     return res.status(500).json({
-      error: "Browser request failed"
+      error: error.message || "Could not load website."
     });
+
+  } finally {
+    if (context) {
+      await context.close().catch(() => {});
+    }
+
+    if (browser) {
+      await browser.close().catch(() => {});
+    }
+
+    activeRequests--;
   }
 });
 
 app.listen(PORT, "0.0.0.0", () => {
-  console.log(
-    `[VerityBrowser] Search server running on port ${PORT}`
-  );
+  console.log(`[VerityBrowser] Chromium server running on ${PORT}`);
 });
