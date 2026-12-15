@@ -22,6 +22,11 @@ function isPublicIP(address) {
 }
 
 async function validateURL(value) {
+  value = String(value || "").trim();
+
+if (!/^https?:\/\//i.test(value)) {
+  value = "https://" + value;
+}
   let url;
 
   try {
