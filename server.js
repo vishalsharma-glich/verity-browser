@@ -157,7 +157,14 @@ app.post("/browse", async (req, res) => {
   timeout: 20000
 });
 
-    const title = (await page.title()).slice(0, 200);
+   await page.waitForTimeout(2000);
+
+const title = await page.evaluate(() => {
+  return document.title ||
+    document.querySelector('meta[property="og:title"]')?.content ||
+    document.querySelector('h1')?.innerText ||
+    "Untitled page";
+});
 
     const content = await page.locator("body").innerText({
       timeout: 5000
