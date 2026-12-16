@@ -154,9 +154,13 @@ app.post("/browse", async (req, res) => {
     page.setDefaultTimeout(5000);
 
     await page.goto(safeURL, {
-      waitUntil: "domcontentloaded",
-      timeout: 12000
+      waitUntil: "commit",
+      timeout: 20000
     });
+
+    await page.waitForLoadState("domcontentloaded", {
+      timeout: 10000
+    }).catch(() => {});
 
     const title = (await page.title()).slice(0, 200);
 
