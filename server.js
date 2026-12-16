@@ -131,12 +131,11 @@ app.post("/browse", async (req, res) => {
       args: ["--no-sandbox", "--disable-dev-shm-usage"]
     });
 
-    context = await browser.newContext({
-      javaScriptEnabled: true,
-      acceptDownloads: false,
-      serviceWorkers: "block",
-      userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-    });
+   context = await browser.newContext({
+  javaScriptEnabled: true,
+  acceptDownloads: false,
+  serviceWorkers: "block"
+});
 
     // Validate every browser request, including redirects and resources.
     await context.route("**/*", async route => {
@@ -153,14 +152,10 @@ app.post("/browse", async (req, res) => {
     page.setDefaultNavigationTimeout(12000);
     page.setDefaultTimeout(5000);
 
-    await page.goto(safeURL, {
-      waitUntil: "commit",
-      timeout: 20000
-    });
-
-    await page.waitForLoadState("domcontentloaded", {
-      timeout: 10000
-    }).catch(() => {});
+  await page.goto(safeURL, {
+  waitUntil: "domcontentloaded",
+  timeout: 20000
+});
 
     const title = (await page.title()).slice(0, 200);
 
