@@ -153,13 +153,13 @@ app.post("/browse", async (req, res) => {
 
     const page = await context.newPage();
 
-    page.setDefaultNavigationTimeout(20000);
+    page.setDefaultNavigationTimeout(35000);
     page.setDefaultTimeout(10000);
 
     // Navigate with a 20-second limit.
     await page.goto(safeURL, {
       waitUntil: "domcontentloaded",
-      timeout: 20000
+      timeout: 35000
     }).catch(error => {
       console.log(
         "[VerityBrowser] Navigation warning:",
