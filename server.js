@@ -1,3 +1,4 @@
+
 import express from "express";
 import { chromium } from "playwright";
 import dns from "node:dns/promises";
@@ -37,7 +38,7 @@ async function validateURL(value) {
   }
 
   if (!["http:", "https:"].includes(url.protocol)) {
-    throw new Error("Only HTTP and HTTPS websites are allowed.");
+    throw new Error("Only HTTP and HTTPS are allowed.");
   }
 
   if (url.username || url.password) {
@@ -45,7 +46,7 @@ async function validateURL(value) {
   }
 
   if (url.port && !["80", "443"].includes(url.port)) {
-    throw new Error("This website port is not allowed.");
+    throw new Error("Website port is not allowed.");
   }
 
   const hostname = url.hostname.toLowerCase();
@@ -87,7 +88,7 @@ async function validateURL(value) {
 app.get("/", (req, res) => {
   res.json({
     status: "online",
-    browser: "Chromium",
+    browser: "Google Chrome",
     searchProvider: "none"
   });
 });
@@ -107,7 +108,7 @@ app.post("/browse", async (req, res) => {
 
   if (activeRequests >= MAX_CONCURRENT_REQUESTS) {
     return res.status(429).json({
-      error: "Browser is busy. Please try again shortly."
+      error: "Browser is busy. Try again shortly."
     });
   }
 
@@ -128,51 +129,41 @@ app.post("/browse", async (req, res) => {
     const safeURL = await validateURL(input);
 
     browser = await chromium.launch({
+      channel: "chrome",
       headless: true,
-      args: ["--no-sandbox", "--disable-dev-shm-usage"]
+      args: [
+        "--no-sandbox",
+        "--disable-dev-shm-usage"
+      ]
     });
 
     context = await browser.newContext({
-  javaScriptEnabled: true,
-  acceptDownloads: false,
-  serviceWorkers: "block"
-  });
-
-    // Validate browser requests and redirects.
-    await context.route("**/*", async route => {
-      try {
-        const requestURL = await validateURL(
-          route.request().url()
-        );
-
-        await route.continue({ url: requestURL });
-      } catch {
-        await route.abort();
-      }
+      javaScriptEnabled: true,
+      acceptDownloads: false,
+      serviceWorkers: "block"
     });
 
     const page = await context.newPage();
 
-    page.setDefaultNavigationTimeout(35000);
+    page.setDefaultNavigationTimeout(25000);
     page.setDefaultTimeout(10000);
 
     try {
-  await page.goto(safeURL, {
-    waitUntil: "domcontentloaded",
-    timeout: 25000
-  });
-} catch (error) {
-  console.log(
-    "[VerityBrowser] Navigation failed:",
-    error.message
-  );
+      await page.goto(safeURL, {
+        waitUntil: "domcontentloaded",
+        timeout: 25000
+      });
+    } catch (error) {
+      console.error(
+        "[VerityBrowser] Navigation failed:",
+        error.message
+      );
 
-  throw new Error(
-    "Website failed to load: " + error.message
-  );
-}
+      throw new Error(
+        "Website failed to load: " + error.message
+      );
+    }
 
-    // Extract the page title.
     const title = await page.evaluate(() => {
       return (
         document.title ||
@@ -180,9 +171,8 @@ app.post("/browse", async (req, res) => {
         document.querySelector("h1")?.innerText ||
         "Untitled page"
       );
-    }).catch(() => "Untitled page");
+    });
 
-    // Extract readable webpage text.
     const content = await page.locator("body").innerText({
       timeout: 10000
     }).catch(() => "No readable page text found.");
@@ -222,6 +212,6 @@ app.post("/browse", async (req, res) => {
 
 app.listen(PORT, "0.0.0.0", () => {
   console.log(
-    `[VerityBrowser] Chromium server running on ${PORT}`
+    `[VerityBrowser] Google Chrome server running on ${PORT}`
   );
 });
