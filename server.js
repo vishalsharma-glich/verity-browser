@@ -1,4 +1,3 @@
-
 import express from "express";
 import { chromium } from "playwright";
 import dns from "node:dns/promises";
@@ -88,7 +87,7 @@ async function validateURL(value) {
 app.get("/", (req, res) => {
   res.json({
     status: "online",
-    browser: "Google Chrome",
+    browser: "Chromium",
     searchProvider: "none"
   });
 });
@@ -129,7 +128,6 @@ app.post("/browse", async (req, res) => {
     const safeURL = await validateURL(input);
 
     browser = await chromium.launch({
-      channel: "chrome",
       headless: true,
       args: [
         "--no-sandbox",
@@ -145,13 +143,13 @@ app.post("/browse", async (req, res) => {
 
     const page = await context.newPage();
 
-    page.setDefaultNavigationTimeout(25000);
+    page.setDefaultNavigationTimeout(20000);
     page.setDefaultTimeout(10000);
 
     try {
       await page.goto(safeURL, {
         waitUntil: "domcontentloaded",
-        timeout: 25000
+        timeout: 20000
       });
     } catch (error) {
       console.error(
@@ -191,7 +189,10 @@ app.post("/browse", async (req, res) => {
     });
 
   } catch (error) {
-    console.error("[VerityBrowser] Error:", error.message);
+    console.error(
+      "[VerityBrowser] Error:",
+      error.message
+    );
 
     return res.status(500).json({
       error: error.message || "Could not load website."
@@ -212,6 +213,6 @@ app.post("/browse", async (req, res) => {
 
 app.listen(PORT, "0.0.0.0", () => {
   console.log(
-    `[VerityBrowser] Google Chrome server running on ${PORT}`
+    `[VerityBrowser] Chromium server running on ${PORT}`
   );
 });
