@@ -24,9 +24,10 @@ function isPublicIP(address) {
 async function validateURL(value) {
   value = String(value || "").trim();
 
-if (!/^https?:\/\//i.test(value)) {
-  value = "https://" + value;
-}
+  if (!/^https?:\/\//i.test(value)) {
+    value = "https://" + value;
+  }
+
   let url;
 
   try {
@@ -131,16 +132,19 @@ app.post("/browse", async (req, res) => {
       args: ["--no-sandbox", "--disable-dev-shm-usage"]
     });
 
-   context = await browser.newContext({
-  javaScriptEnabled: true,
-  acceptDownloads: false,
-  serviceWorkers: "block"
-});
+    context = await browser.newContext({
+      javaScriptEnabled: true,
+      acceptDownloads: false,
+      serviceWorkers: "block"
+    });
 
-    // Validate every browser request, including redirects and resources.
+    // Validate browser requests and redirects.
     await context.route("**/*", async route => {
       try {
-        const requestURL = await validateURL(route.request().url());
+        const requestURL = await validateURL(
+          route.request().url()
+        );
+
         await route.continue({ url: requestURL });
       } catch {
         await route.abort();
@@ -149,33 +153,37 @@ app.post("/browse", async (req, res) => {
 
     const page = await context.newPage();
 
-    page.setDefaultNavigationTimeout(12000);
-    page.setDefaultTimeout(5000);
+    page.setDefaultNavigationTimeout(20000);
+    page.setDefaultTimeout(10000);
 
-  await page.goto(safeURL, {
-  waitUntil: "domcontentloaded",
-  timeout: 0
-}).catch(async (error) => {
-  console.log("[VerityBrowser] Navigation warning:", error.message);
-});
-
-const title = await page.title().catch(() => "Untitled page");
-});
-
-
-const title = await page.evaluate(() => {
-  return document.title ||
-    document.querySelector('meta[property="og:title"]')?.content ||
-    document.querySelector('h1')?.innerText ||
-    "Untitled page";
-});
-
-    const content = await page.locator("body").innerText({
-      timeout: 5000
+    // Navigate with a 20-second limit.
+    await page.goto(safeURL, {
+      waitUntil: "domcontentloaded",
+      timeout: 20000
+    }).catch(error => {
+      console.log(
+        "[VerityBrowser] Navigation warning:",
+        error.message
+      );
     });
 
+    // Extract the page title.
+    const title = await page.evaluate(() => {
+      return (
+        document.title ||
+        document.querySelector('meta[property="og:title"]')?.content ||
+        document.querySelector("h1")?.innerText ||
+        "Untitled page"
+      );
+    }).catch(() => "Untitled page");
+
+    // Extract readable webpage text.
+    const content = await page.locator("body").innerText({
+      timeout: 10000
+    }).catch(() => "No readable page text found.");
+
     const result = {
-      title: title || "Untitled page",
+      title: String(title).slice(0, 200),
       url: page.url().slice(0, 1000),
       content: String(content || "No readable page text found.")
         .slice(0, 12000)
@@ -208,5 +216,7 @@ const title = await page.evaluate(() => {
 });
 
 app.listen(PORT, "0.0.0.0", () => {
-  console.log(`[VerityBrowser] Chromium server running on ${PORT}`);
+  console.log(
+    `[VerityBrowser] Chromium server running on ${PORT}`
+  );
 });
