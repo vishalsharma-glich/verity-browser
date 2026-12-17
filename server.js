@@ -154,10 +154,14 @@ app.post("/browse", async (req, res) => {
 
   await page.goto(safeURL, {
   waitUntil: "domcontentloaded",
-  timeout: 20000
+  timeout: 0
+}).catch(async (error) => {
+  console.log("[VerityBrowser] Navigation warning:", error.message);
 });
 
-   await page.waitForTimeout(2000);
+const title = await page.title().catch(() => "Untitled page");
+});
+
 
 const title = await page.evaluate(() => {
   return document.title ||
