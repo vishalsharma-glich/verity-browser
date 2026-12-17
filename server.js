@@ -133,10 +133,10 @@ app.post("/browse", async (req, res) => {
     });
 
     context = await browser.newContext({
-      javaScriptEnabled: true,
-      acceptDownloads: false,
-      serviceWorkers: "block"
-    });
+  javaScriptEnabled: true,
+  acceptDownloads: false,
+  serviceWorkers: "block"
+  });
 
     // Validate browser requests and redirects.
     await context.route("**/*", async route => {
@@ -156,16 +156,21 @@ app.post("/browse", async (req, res) => {
     page.setDefaultNavigationTimeout(35000);
     page.setDefaultTimeout(10000);
 
-    // Navigate with a 20-second limit.
-    await page.goto(safeURL, {
-      waitUntil: "domcontentloaded",
-      timeout: 35000
-    }).catch(error => {
-      console.log(
-        "[VerityBrowser] Navigation warning:",
-        error.message
-      );
-    });
+    try {
+  await page.goto(safeURL, {
+    waitUntil: "domcontentloaded",
+    timeout: 25000
+  });
+} catch (error) {
+  console.log(
+    "[VerityBrowser] Navigation failed:",
+    error.message
+  );
+
+  throw new Error(
+    "Website failed to load: " + error.message
+  );
+}
 
     // Extract the page title.
     const title = await page.evaluate(() => {
