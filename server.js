@@ -128,7 +128,7 @@ app.post("/browse", async (req, res) => {
     const safeURL = await validateURL(input);
 
     browser = await chromium.launch({
-  channel: "chrome",
+  channel: "chrome-beta",
   headless: true,
   args: ["--no-sandbox", "--disable-dev-shm-usage"]
     });
