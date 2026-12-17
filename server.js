@@ -86,9 +86,9 @@ async function validateURL(value) {
 
 app.get("/", (req, res) => {
   res.json({
-    status: "online",
-    browser: "Chromium",
-    searchProvider: "none"
+    status: "Online",
+    browser: "Google Chrome Stable",
+    searchProvider: "None"
   });
 });
 
@@ -128,11 +128,9 @@ app.post("/browse", async (req, res) => {
     const safeURL = await validateURL(input);
 
     browser = await chromium.launch({
-      headless: true,
-      args: [
-        "--no-sandbox",
-        "--disable-dev-shm-usage"
-      ]
+  channel: "chrome",
+  headless: true,
+  args: ["--no-sandbox", "--disable-dev-shm-usage"]
     });
 
     context = await browser.newContext({
