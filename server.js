@@ -87,7 +87,7 @@ async function validateURL(value) {
 app.get("/", (req, res) => {
   res.json({
     status: "Online",
-    browser: "Google Chrome Stable",
+    browser: "Chrome Beta ",
     searchProvider: "None"
   });
 });
