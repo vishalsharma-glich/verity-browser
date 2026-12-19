@@ -159,15 +159,15 @@ app.post("/browse", async (req, res) => {
     // Navigate
     await page.goto(safeURL, {
       waitUntil: "commit",
-      timeout: 30000
+      timeout: 50000
     });
 
     // Give JavaScript time to render
-    await page.waitForTimeout(5000);
+    await page.waitForTimeout(50000);
 
     // Wait for DOM readiness
     await page.waitForLoadState("domcontentloaded", {
-      timeout: 10000
+      timeout: 20000
     }).catch(() => {});
 
     // Allow additional rendering time
