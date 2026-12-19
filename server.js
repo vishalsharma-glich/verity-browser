@@ -191,12 +191,21 @@ app.post("/browse", async (req, res) => {
       );
     });
 
-    // Extract readable website content
-    const content = await page.locator("body")
-      .innerText({
-        timeout: 10000
-      })
-      .catch(() => "No readable page text found.");
+    // Wait briefly for dynamically rendered content
+await page.waitForLoadState("domcontentloaded", {
+  timeout: 10000
+}).catch(() => {});
+
+await page.waitForTimeout(5000);
+
+// Extract visible page text
+const content = await page.evaluate(() => {
+  return document.body?.innerText || "";
+});
+
+const finalContent = content.trim()
+  ? content.slice(0, 12000)
+  : "Roblox loaded, but no readable text was found.";
 
     // Prepare result
     const result = {
