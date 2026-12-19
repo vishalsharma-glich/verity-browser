@@ -68,7 +68,9 @@ async function validateURL(value) {
     let addresses;
 
     try {
-      addresses = await dns.lookup(hostname, { all: true });
+      addresses = await dns.lookup(hostname, {
+        all: true
+      });
     } catch {
       throw new Error("Could not resolve website address.");
     }
@@ -84,15 +86,18 @@ async function validateURL(value) {
   return url.href;
 }
 
+// Health check
 app.get("/", (req, res) => {
   res.json({
     status: "Online",
-    browser: "Chrome Beta ",
+    browser: "Chrome Beta",
     searchProvider: "None"
   });
 });
 
+// Browser endpoint
 app.post("/browse", async (req, res) => {
+
   if (!SECRET) {
     return res.status(500).json({
       error: "Browser server secret is missing."
@@ -125,14 +130,21 @@ app.post("/browse", async (req, res) => {
   let context;
 
   try {
+
+    // Validate requested URL
     const safeURL = await validateURL(input);
 
+    // Launch Chrome Beta
     browser = await chromium.launch({
-  channel: "chrome-beta",
-  headless: true,
-  args: ["--no-sandbox", "--disable-dev-shm-usage"]
+      channel: "chrome-beta",
+      headless: true,
+      args: [
+        "--no-sandbox",
+        "--disable-dev-shm-usage"
+      ]
     });
 
+    // Browser context
     context = await browser.newContext({
       javaScriptEnabled: true,
       acceptDownloads: false,
@@ -141,15 +153,22 @@ app.post("/browse", async (req, res) => {
 
     const page = await context.newPage();
 
-    page.setDefaultNavigationTimeout(20000);
+    page.setDefaultNavigationTimeout(30000);
     page.setDefaultTimeout(10000);
 
+    // Navigate to website
     try {
+
       await page.goto(safeURL, {
-        waitUntil: "domcontentloaded",
-        timeout: 20000
+        waitUntil: "commit",
+        timeout: 30000
       });
+
+      // Allow page content to appear
+      await page.waitForTimeout(3000);
+
     } catch (error) {
+
       console.error(
         "[VerityBrowser] Navigation failed:",
         error.message
@@ -160,33 +179,47 @@ app.post("/browse", async (req, res) => {
       );
     }
 
+    // Extract website title
     const title = await page.evaluate(() => {
       return (
         document.title ||
-        document.querySelector('meta[property="og:title"]')?.content ||
+        document.querySelector(
+          'meta[property="og:title"]'
+        )?.content ||
         document.querySelector("h1")?.innerText ||
         "Untitled page"
       );
     });
 
-    const content = await page.locator("body").innerText({
-      timeout: 10000
-    }).catch(() => "No readable page text found.");
+    // Extract readable website content
+    const content = await page.locator("body")
+      .innerText({
+        timeout: 10000
+      })
+      .catch(() => "No readable page text found.");
 
+    // Prepare result
     const result = {
       title: String(title).slice(0, 200),
+
       url: page.url().slice(0, 1000),
-      content: String(content || "No readable page text found.")
-        .slice(0, 12000)
+
+      content: String(
+        content || "No readable page text found."
+      ).slice(0, 12000)
     };
 
-    console.log("[VerityBrowser] Loaded:", result.url);
+    console.log(
+      "[VerityBrowser] Loaded:",
+      result.url
+    );
 
     return res.json({
       results: [result]
     });
 
   } catch (error) {
+
     console.error(
       "[VerityBrowser] Error:",
       error.message
@@ -197,6 +230,7 @@ app.post("/browse", async (req, res) => {
     });
 
   } finally {
+
     if (context) {
       await context.close().catch(() => {});
     }
@@ -209,8 +243,9 @@ app.post("/browse", async (req, res) => {
   }
 });
 
+// Start server
 app.listen(PORT, "0.0.0.0", () => {
   console.log(
-    `[VerityBrowser] Chromium server running on ${PORT}`
+    `[VerityBrowser] Chrome Beta server running on port ${PORT}`
   );
 });
