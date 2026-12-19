@@ -131,7 +131,7 @@ app.post("/browse", async (req, res) => {
 
   try {
 
-    // Validate requested URL
+    // Validate URL
     const safeURL = await validateURL(input);
 
     // Launch Chrome Beta
@@ -144,7 +144,7 @@ app.post("/browse", async (req, res) => {
       ]
     });
 
-    // Browser context
+    // Create browser context
     context = await browser.newContext({
       javaScriptEnabled: true,
       acceptDownloads: false,
@@ -156,71 +156,63 @@ app.post("/browse", async (req, res) => {
     page.setDefaultNavigationTimeout(30000);
     page.setDefaultTimeout(10000);
 
-    // Navigate to website
-    try {
-
-      await page.goto(safeURL, {
-        waitUntil: "commit",
-        timeout: 30000
-      });
-
-      // Allow page content to appear
-      await page.waitForTimeout(3000);
-
-    } catch (error) {
-
-      console.error(
-        "[VerityBrowser] Navigation failed:",
-        error.message
-      );
-
-      throw new Error(
-        "Website failed to load: " + error.message
-      );
-    }
-
-    // Extract website title
-    const title = await page.evaluate(() => {
-      return (
-        document.title ||
-        document.querySelector(
-          'meta[property="og:title"]'
-        )?.content ||
-        document.querySelector("h1")?.innerText ||
-        "Untitled page"
-      );
+    // Navigate
+    await page.goto(safeURL, {
+      waitUntil: "commit",
+      timeout: 30000
     });
 
-    // Wait briefly for dynamically rendered content
-await page.waitForLoadState("domcontentloaded", {
-  timeout: 10000
-}).catch(() => {});
+    // Give JavaScript time to render
+    await page.waitForTimeout(5000);
 
-await page.waitForTimeout(5000);
+    // Wait for DOM readiness
+    await page.waitForLoadState("domcontentloaded", {
+      timeout: 10000
+    }).catch(() => {});
 
-// Extract visible page text
-const content = await page.evaluate(() => {
-  return document.body?.innerText || "";
-});
+    // Allow additional rendering time
+    await page.waitForTimeout(3000);
 
-const finalContent = content.trim()
-  ? content.slice(0, 12000)
-  : "Roblox loaded, but no readable text was found.";
+    // Extract page information
+    const pageInfo = await page.evaluate(() => ({
+      title: document.title || "Untitled page",
+      url: location.href,
+      bodyText: document.body?.innerText || "",
+      htmlLength: document.body?.innerHTML?.length || 0,
+      readyState: document.readyState
+    }));
+
+    // Diagnostics
+    console.log("[VerityBrowser] Page diagnostics:", {
+      title: pageInfo.title,
+      url: pageInfo.url,
+      textLength: pageInfo.bodyText.length,
+      htmlLength: pageInfo.htmlLength,
+      readyState: pageInfo.readyState
+    });
+
+    // Extract readable content
+    const finalContent = pageInfo.bodyText.trim()
+      ? pageInfo.bodyText.slice(0, 12000)
+      : "Page loaded, but no readable text was found.";
 
     // Prepare result
     const result = {
-      title: String(title).slice(0, 200),
+      title: String(pageInfo.title).slice(0, 200),
 
-      url: page.url().slice(0, 1000),
+      url: pageInfo.url.slice(0, 1000),
 
-      content: String(
-        content || "No readable page text found."
-      ).slice(0, 12000)
+      content: finalContent
     };
 
     console.log(
       "[VerityBrowser] Loaded:",
       result.url
+    );
+
+    console.log(
+      "[VerityBrowser] Extracted characters:",
+      finalContent.length
     );
 
     return res.json({
